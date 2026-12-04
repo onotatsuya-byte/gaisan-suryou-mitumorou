@@ -121,6 +121,7 @@ button,input,select{font:inherit;color:inherit}
       <label>単価時点<input id="ym" type="month"></label>
       <label>年率 %<input id="rate" type="number" step="0.1" value="3.0"></label>
       <label>ひな形<select id="tplSel"><option value="">自動（一番近い案件）</option></select></label>
+      <label>躯体数量（コンクリ・鉄筋・型枠）<select id="kozo"><option value="1">構造DB（46件）で予測</option><option value="0">ひな形の延床比</option></select></label>
       <label>複数案件で補正<select id="ens"><option value="1">する（上位3件で平均）</option><option value="0">しない</option></select></label>
     </form>
 
@@ -218,6 +219,7 @@ details.db summary{cursor:pointer;font-weight:700}
 </script>
 <script>// 概算予算エンジン（ブラウザ／Node共通）
 (function (root) {
+  const KOZO = [["W", 4, 2018.2, 1222, 169.99, 9124, 2026, null], ["R", 5, 955.66, 684.41, 116.65, 4503, 2025, null], ["R", 11, 4169.77, 3175, 504.11, 17097, 2025, "49"], ["R", 13, 3372.8, 2867, 416.96, 14079, 2025, "48"], ["R", 10, 957, 954.1, 173.65, 6141, 2025, null], ["W", 3, 4849.25, 3085.1, 386, 18610, 2025, null], ["W", 6, 1567.47, 975.8, 136.11, 6740, 2025, null], ["R", 6, 1456.61, 1005.7, 143.16, 6780, 2024, null], ["R", 10, 3189.61, 2307, 440.44, 9450, 2024, null], ["R", 10, 1767.45, 1201, 203.09, 7479, 2024, "42"], ["R", 3, 792, 622.36, 73.96, 3516, 2024, null], ["R", 7, 3148.97, 2180, 303.33, 13425, 2024, "40"], ["W", 4, 2277.45, 1384, 188.07, 11428, 2024, null], ["W", 5, 2009.21, 1676.4, 259.88, 11197, 2024, null], ["R", 9, 1081.78, 983, 200.94, 5888, 2024, null], ["W", 5, 1610.7, 1044.8, 146.91, 7886, 2024, null], ["R", 6, 639.32, 504, 86.44, 3387, 2023, null], ["R", 9, 1010.75, 888.1, 166.56, 5772, 2023, null], ["W", 3, 487.25, 351.62, 49.62, 2595.38, 2023, null], ["R", 4, 898.75, 705.16, 97.06, 4666.86, 2022, null], ["W", 3, 508.26, 336.13, 49.99, 2684.35, 2022, null], ["R", 8, 1406, 1123.3, 145.9, 6959, 2022, "30"], ["W", 3, 710, 458.2, 59.12, 3151, 2021, "29"], ["R", 4, 770.09, 686.3, 95.09, 3857, 2021, null], ["W", 3, 988.3, 665.2, 82.54, 5524, 2021, "28"], ["R", 18, 7942.04, 4278.63, 629.55, 28039.48, 2020, null], ["W", 3, 979, 720.7, 83.61, 4718, 2020, "26"], ["W", 3, 1178.01, 881.74, 140.89, 6541.35, 2019, "25"], ["W", 3, 789.93, 547.09, 86.75, 3812.68, 2019, null], ["W", 3, 1095.18, 844.61, 110.63, 4960.3, 2019, "23"], ["W", 3, 541, 505.8, 66.97, 3040, 2018, "21"], ["W", 5, 1041.77, 826.52, 111.55, 6053.31, 2018, null], ["R", 8, 1032.84, 1150.5, 198.41, 5790, 2018, "19"], ["W", 3, 474.35, 468, 68.27, 3689, 2018, null], ["R", 7, 909, 966.12, 184.34, 6117.05, 2017, null], ["W", 3, 546.86, 479.12, 81.58, 3124.16, 2017, null], ["R", 6, 6271.41, 4446.7, 596.79, 28039, 2017, null], ["R", 14, 3499.97, 2754.7, 457.43, 15478, 2017, null], ["R", 12, 1953, 1748, 278.95, 9739, 2017, null], ["R", 10, 612, 706, 111.91, 4588, 2016, null], ["R", 11, 3850, 2538, 361.57, 16359, 2016, null], ["W", 3, 844, 700.8, 81.52, 4866, 2016, null], ["R", 14, 8128, 5645, 687.66, 32172, 2015, null], ["R", 6, 1392, 1129, 182.87, 7061, 2015, null], ["R", 8, 1552.33, 1336, 233, 8578.9, 2014, null], ["R", 7, 2594.47, 1575.5, 262.44, 9222, 2013, null]];
   const R = 288;
   const dec = typeof TextDecoder !== 'undefined' ? new TextDecoder('shift_jis') : null;
 
@@ -377,6 +379,26 @@ details.db summary{cursor:pointer;font-weight:700}
     return (yb - ya) + (mb - ma) / 12;
   }
 
+
+  // ---------- 構造数量DB（躯体数量の補正） ----------
+  // 同じ構造で延床・階数・年代の近い5件の延床あたり原単位（加重平均）
+  function kozoRate(db, inp) {
+    const st = inp.struct === 'ラーメン' ? 'R' : 'W', y = +String(inp.ym || '2026').slice(0, 4);
+    const c = db.filter(d => d[0] === st && d[2] > 0).map(d => ({ d, k: Math.abs(Math.log(inp.floor / d[2])) * 2 + Math.abs(inp.fl - d[1]) / 2 + Math.abs(y - d[6]) / 8 }))
+      .sort((a, b) => a.k - b.k).slice(0, 5);
+    let w = 0; const s = { c: 0, r: 0, f: 0 };
+    for (const x of c) { const wt = 1 / (0.3 + x.k); w += wt; s.c += wt * x.d[3] / x.d[2]; s.r += wt * x.d[4] / x.d[2]; s.f += wt * x.d[5] / x.d[2]; }
+    return { c: s.c / w, r: s.r / w, f: s.f / w, near: c.map(x => x.d) };
+  }
+  // ひな形の躯体数量を何倍にするか（予測数量 ÷ ひな形の実数量）
+  function kozoFactor(db, inp, sp) {
+    const t = db.find(d => d[7] === String(sp.no));
+    if (!t) return null;
+    const k = kozoRate(db, inp);
+    return { c: k.c * inp.floor / t[3], r: k.r * inp.floor / t[4], f: k.f * inp.floor / t[5], rate: k };
+  }
+  function kutaiKey(tn) { return /型枠/.test(tn) ? 'f' : /鉄筋/.test(tn) ? 'r' : /コンクリート|ｺﾝｸﾘｰﾄ/.test(tn) ? 'c' : null; }
+
   // 予測本体
   function predict(tpl, rows, inp, opt) {
     const sp = tpl.spec, rt = ratios(inp, sp);
@@ -387,6 +409,7 @@ details.db summary{cursor:pointer;font-weight:700}
     const info = rows.map(() => null);
     const notes = [];
     const tradeCat = rows.map(r => catOf(rows[r.trade].name));
+    const kz = opt.kozo ? kozoFactor(opt.kozo, inp, sp) : null;
     let pileOff = sp.pile && !inp.pile, evOff = sp.ev && !inp.ev;
     if (!sp.pile && inp.pile) notes.push('ひな形に杭工事がありません。杭の費用は含まれていません。');
     const inserts = [];
@@ -406,6 +429,7 @@ details.db summary{cursor:pointer;font-weight:700}
       if (cat === 'kanri') return;
       if (r.qty === 0 && r.up === 0) return;
       let [m, why] = driverFor(cat, r, rt);
+      if (kz && cat === 'kutai') { const k = kutaiKey(rows[r.trade].name); if (k) { m = kz[k]; why = '構造DB'; } }
       if ((pileOff && cat === 'jigyo') || (evOff && cat === 'ev')) { m = 0; why = cat === 'ev' ? 'EVなし' : '杭なし'; }
       let base = r.up, src = '';
       if (pm && !pm.base) {
@@ -433,7 +457,7 @@ details.db summary{cursor:pointer;font-weight:700}
     if (opt.pileSet && inp.pile) applyPile(rows, vals, info, names, units, specs, notes, opt.pileSet);
     const kk = opt.kanri ? { ...opt.kanri, addGenka: inserts.reduce((a, x) => a + x.amt, 0) } : null;
     const fin = finalize(rows, vals, info, kk, inserts);
-    return { vals, amt: fin.amt, up: fin.up, kanriExtra: fin.kanriExtra, kopt: kk, inserts, info, rt, esc, years, notes, names, units, specs };
+    return { kz, vals, amt: fin.amt, up: fin.up, kanriExtra: fin.kanriExtra, kopt: kk, inserts, info, rt, esc, years, notes, names, units, specs };
   }
   // 人件費：所長1名＋係員n名（月単価指定）
   function applyStaff(rows, vals, info, names, notes, st, inp) {
@@ -717,14 +741,14 @@ details.db summary{cursor:pointer;font-weight:700}
     let tot = 0, w = 0; const parts = [];
     for (const c of list) {
       const t = T.find(x => x.spec.no === c.sp.no);
-      const p = predict(t, t.rows, inp, { rate: opt.rate, book: opt.book, staff: opt.staff, prices: opt.prices, pileSet: opt.pileSet, extra: opt.extra, kanri: opt.kanri, perUnit: opt.perUnit, evSet: opt.evSet });
+      const p = predict(t, t.rows, inp, { rate: opt.rate, book: opt.book, staff: opt.staff, prices: opt.prices, pileSet: opt.pileSet, extra: opt.extra, kanri: opt.kanri, perUnit: opt.perUnit, evSet: opt.evSet, kozo: opt.kozo });
       const g = genka(t.rows, p.amt) + p.inserts.reduce((a, x) => a + x.amt, 0), wt = 1 / (0.5 + c.d);
       parts.push({ no: c.sp.no, name: c.sp.name, d: c.d, genka: g, wt });
       tot += g * wt; w += wt;
     }
     const factor = opt.useEnsemble === false ? 1 : (tot / w) / parts[0].genka;
     const t0 = T.find(x => x.spec.no === prim.sp.no);
-    const p = predict(t0, t0.rows, inp, { rate: opt.rate, factor, book: opt.book, staff: opt.staff, prices: opt.prices, pileSet: opt.pileSet, extra: opt.extra, kanri: opt.kanri, perUnit: opt.perUnit, evSet: opt.evSet });
+    const p = predict(t0, t0.rows, inp, { rate: opt.rate, factor, book: opt.book, staff: opt.staff, prices: opt.prices, pileSet: opt.pileSet, extra: opt.extra, kanri: opt.kanri, perUnit: opt.perUnit, evSet: opt.evSet, kozo: opt.kozo });
     return { tpl: t0, pred: p, factor, parts, cand };
   }
   function rank(inp, specs) {
@@ -821,7 +845,7 @@ details.db summary{cursor:pointer;font-weight:700}
     return out;
   }
 
-  root.Gaisan = { perUnitBase, kanriAmount, fcOf, fcPrice, pileBlock, duration, buildBook, priceMap, parseBody, rollup, predict, finalize, ensemble, rank, distance, buildKCD, tradeTotals, genka, catOf, ymDiff, ratios };
+  root.Gaisan = { perUnitBase, kanriAmount, fcOf, fcPrice, pileBlock, duration, buildBook, priceMap, parseBody, rollup, predict, finalize, ensemble, rank, distance, buildKCD, tradeTotals, genka, catOf, ymDiff, ratios, KOZO, kozoRate };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -871,7 +895,7 @@ function run() {
   if (!(inp.floor > 0 && inp.bldg > 0)) { $('bigTotal').textContent = '面積を入力'; return; }
   const r = G.ensemble(inp, T, {rate: (parseFloat($('rate').value) || 0) / 100, K: 3, templateNo: $('tplSel').value || null, useEnsemble: $('ens').value === '1', book: $('pbase').value === '1' ? BOOK : null, staff: {chief: parseFloat($('chief').value) || 0, member: parseFloat($('member').value) || 0, n: Math.max(0, Math.round(parseFloat($('memN').value) || 0))},
     prices: {concrete: parseFloat($('pConc').value) || 0, soil: parseFloat($('pSoil').value) || 0, pileSoil: parseFloat($('pPileSoil').value) || 0},
-    pileSet: {kind: $('pileKind').value.trim(), meters: parseFloat($('pileM').value) || 0, price: parseFloat($('pileP').value) || 0}, extra: true, kanri: kopt(), evSet: {n: Math.max(0, Math.round(parseFloat($('evN').value) || 0)), price: parseFloat($('evP').value) || 0}, perUnit: {denki: parseFloat($('puDenki').value) || 0, eisei: parseFloat($('puEisei').value) || 0}});
+    pileSet: {kind: $('pileKind').value.trim(), meters: parseFloat($('pileM').value) || 0, price: parseFloat($('pileP').value) || 0}, extra: true, kanri: kopt(), evSet: {n: Math.max(0, Math.round(parseFloat($('evN').value) || 0)), price: parseFloat($('evP').value) || 0}, kozo: $('kozo').value === '1' ? G.KOZO : null, perUnit: {denki: parseFloat($('puDenki').value) || 0, eisei: parseFloat($('puEisei').value) || 0}});
   cur = {extra: extras(), inp, tpl: r.tpl, rows: r.tpl.rows, pred: r.pred, parts: r.parts, factor: r.factor};
   cur.base = {vals: r.pred.vals.map(v => ({...v})), info: r.pred.info.map(x => x && {...x})};
   render();
@@ -901,6 +925,7 @@ function render() {
   const notes = [...pred.notes];
   if (inp.struct !== tpl.spec.struct) notes.push(`同じ構造（${inp.struct}）のひな形がないため、${tpl.spec.struct}の案件を使っています。`);
   if (inp.store !== tpl.spec.store) notes.push(inp.store ? '1Fの店舗・事務所はひな形に含まれていません。' : 'ひな形には1Fの店舗・事務所分が含まれています。');
+  if (pred.kz) { const k = pred.kz.rate, F = inp.floor; notes.push(`躯体数量は構造DBの近い5件（同じ構造）から予測：コンクリート ${k.c.toFixed(3)}㎥/㎡（約${Math.round(k.c * F).toLocaleString()}㎥）・鉄筋 ${(k.r * 1000).toFixed(1)}kg/㎡（約${Math.round(k.r * F).toLocaleString()}t）・型枠 ${k.f.toFixed(2)}㎡/㎡（約${Math.round(k.f * F).toLocaleString()}㎡）。ひな形の躯体工種をこの比率で増減しています。`); }
   const rt = pred.rt; if (rt.F > 2 || rt.F < 0.5) notes.push(`延床がひな形の${rt.F.toFixed(2)}倍です。規模差が大きいので結果に注意してください。`);
   $('notes').style.display = notes.length ? 'block' : 'none'; $('notes').innerHTML = notes.map(esc).join('<br>');
   $('tplBody').innerHTML = cur.parts.map((p, j) => { const s = T.find(t => t.spec.no === p.no).spec; return `<tr><td>${j === 0 ? '<span class="tag">主</span> ' : ''}${esc(s.no)} ${esc(s.name)}</td><td>${esc(s.struct)}</td><td>${s.fl}</td><td>${s.units}</td><td class="num">${s.floor.toLocaleString()}</td><td class="num">${s.months}か月</td><td>${esc(s.ym)}</td><td class="num">${p.d.toFixed(2)}</td></tr>`; }).join('');
