@@ -64,7 +64,7 @@ button,input,select{font:inherit;color:inherit}
 <div class="band"><div class="wrap">
   <div class="top">
     <h1>概算予算KCD作成</h1>
-    <p>過去12案件の実行予算から近い案件をひな形にし、数量と単価を補正してKCDで書き出します</p>
+    <p id="topLead">過去案件の実行予算から近い案件をひな形にし、数量と単価を補正してKCDで書き出します</p>
   </div>
   <div class="grid">
     <form class="card form" id="f" autocomplete="off">
@@ -116,7 +116,8 @@ button,input,select{font:inherit;color:inherit}
       <label>係員 月額（円）<input id="member" type="number" step="10000" value="800000"></label>
       <small>月数は全体工期。部課長・管理部（請負×%）の行はひな形のまま</small>
       <div class="sub">単価の補正</div>
-      <label>単価の基準<select id="pbase"><option value="1">最新2案件（DO東町Ⅱ・花崎町Ⅵ）</option><option value="0">ひな形の単価＋年率</option></select></label>
+      <label>単価の基準<select id="pbase"><option value="1" id="pbaseOpt">最新2案件（DO東町Ⅱ・花崎町Ⅵ）</option><option value="2">案件を選ぶ</option><option value="0">ひな形の単価＋年率</option></select></label>
+      <div id="pbPick" style="display:none"><label>基準案件1<select id="pb1"></select></label><label>基準案件2<select id="pb2"></select></label></div>
       <small>最新2案件にない品目は、工種ごとの値上がり率で補正します</small>
       <label>単価時点<input id="ym" type="month"></label>
       <label>年率 %<input id="rate" type="number" step="0.1" value="3.0"></label>
@@ -193,6 +194,68 @@ tfoot td{font-weight:700;border-top:2px solid var(--ink)}
   <div id="detWrap"><div class="empty">上の工種表から工種を選んでください。</div></div>
 </div></div>
 
+
+<style>
+.reg{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:860px){.reg{grid-template-columns:minmax(0,1fr)}}
+.reg .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+@media(max-width:600px){.reg .two{grid-template-columns:minmax(0,1fr)}}
+.reg .two label{grid-template-columns:7em minmax(0,1fr)}
+.reg input.ai{border-color:var(--acc);background:var(--acc2)}
+.reg .file{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:8px;align-items:center;margin:0 0 8px;font-size:14px}
+.st{font-size:13px;color:var(--mut);margin:0 0 12px}
+.st.warn{color:var(--acc)}
+.mini{min-height:34px;padding:4px 12px;font-size:13px}
+</style>
+<div class="band sec" style="padding-top:0" id="regSec"><div class="wrap">
+  <h2>案件データの登録・蓄積</h2>
+  <p class="d">予算KCDと意匠図を登録すると、次の予測からひな形・単価の基準・構造DBの比較対象に加わります。登録データは課内で共有されます。</p>
+  <p class="st" id="regStatus">保存先を確認しています…</p>
+  <div class="reg">
+    <form class="card form" id="rf" autocomplete="off">
+      <div class="sub" style="margin-top:0;border:0;padding-top:0">1. ファイル</div>
+      <div class="file"><span>予算KCD／K9D</span><input id="rKcd" type="file" accept=".KCD,.K9D,.kcd,.k9d"></div>
+      <small id="rKcdMsg">業者名（備考）・宛先・建設地は取り込み時に消します</small>
+      <div class="file"><span>意匠図PDF</span><input id="rPdf" type="file" accept=".pdf,application/pdf"></div>
+      <div style="margin:0 0 8px 8.5em;padding-left:8px"><button class="btn ghost mini" type="button" id="rRead">図面から読み取る</button> <span class="lbl" id="rReadMsg"></span></div>
+      <div class="sub">2. 案件の条件（色の付いた欄は図面から読み取った値。必ず図面と照合）</div>
+      <label>案件名<input id="rName"></label>
+      <div class="two">
+        <label>予算時期<input id="rYm" type="month"></label>
+        <label>構造<select id="rStruct"><option>壁式</option><option>ラーメン</option></select></label>
+        <label>敷地㎡<input id="rSite" type="number" step="0.01"></label>
+        <label>建築㎡<input id="rBldg" type="number" step="0.01"></label>
+        <label>延床㎡<input id="rFloor" type="number" step="0.01"></label>
+        <label>階数<input id="rFl" type="number" step="1"></label>
+        <label>戸数<input id="rUnits" type="number" step="1"></label>
+        <label>1フロア戸数<input id="rUpf" type="number" step="1"></label>
+        <label>工期（月）<input id="rMonths" type="number" step="0.1"></label>
+        <label>EV<select id="rEv"><option value="1">あり</option><option value="0">なし</option></select></label>
+        <label>杭<select id="rPile"><option value="1">あり</option><option value="0">なし</option></select></label>
+        <label>1F店舗等<select id="rStore"><option value="0">なし</option><option value="1">あり</option></select></label>
+      </div>
+      <div class="sub">3. 構造数量（基礎＋地上）</div>
+      <div class="two">
+        <label>コンクリ㎥<input id="rC" type="number" step="0.1"></label>
+        <label>鉄筋t<input id="rR" type="number" step="0.01"></label>
+        <label>型枠㎡<input id="rF" type="number" step="1"></label>
+        <div style="align-self:center"><button class="btn ghost mini" type="button" id="rKozoFind">構造DBから探す</button></div>
+      </div>
+      <small id="rKozoMsg" style="margin-left:0;padding-left:0">空欄のままでも登録できます（その案件の躯体は延床比で扱います）</small>
+      <label>備考<input id="rNote"></label>
+      <div class="actions"><button class="btn" type="button" id="rSave">登録する</button><button class="btn ghost" type="button" id="rClear">入力を消す</button></div>
+      <div class="msg" id="rMsg"></div>
+    </form>
+    <div class="card">
+      <div class="lbl" style="font-weight:700;color:var(--ink)">構造数量DB</div>
+      <p class="st" id="kzStatus">初期データ（46件）</p>
+      <div class="file" style="grid-template-columns:minmax(0,1fr)"><input id="kzFile" type="file" accept=".xlsx,.xlsm,.xls"></div>
+      <p class="st">構造数量DBのExcelを更新したら、ここに入れ直してください。取り込んだ内容は課内で共有され、全員の予測に使われます。</p>
+      <div class="msg" id="kzMsg"></div>
+    </div>
+  </div>
+  <div class="scroll" style="margin-top:16px"><table class="tr stack"><thead><tr><th>登録案件</th><th>時期</th><th>構造</th><th class="num">階</th><th class="num">戸</th><th class="num">延床㎡</th><th class="num">原価（万円）</th><th>構造数量</th><th>登録</th><th></th></tr></thead><tbody id="regBody"><tr><td colspan="10" class="lbl">まだ登録はありません。</td></tr></tbody></table></div>
+</div></div>
 <style>
 details.db{background:var(--panel);border:1px solid var(--line);padding:12px 16px}
 details.db summary{cursor:pointer;font-weight:700}
@@ -380,6 +443,32 @@ details.db summary{cursor:pointer;font-weight:700}
   }
 
 
+
+  // ---------- 登録用：KCD/K9Dファイルの分解と社外秘情報の除去 ----------
+  function splitFile(bytes) {
+    for (const S of [3477, 1823]) {
+      const rest = bytes.length - S - 248;
+      if (rest > 0 && rest % R === 0) return { S, header: bytes.subarray(0, S), body: bytes.slice(S), kind: S === 3477 ? 'KCD' : 'K9D' };
+    }
+    return null;
+  }
+  function headerTitle(header) {
+    const t = dec ? pstr(header, 1, 80).trim() : '';
+    const p = dec && header.length > 800 ? pstr(header, 676, 120).trim() : '';
+    return p || t;
+  }
+  // 備考（業者名）・見積単価・「■」で始まる規格を消す
+  function sanitizeBody(body) {
+    const n = Math.floor((body.length - 248) / R);
+    for (let i = 0; i < n; i++) {
+      const o = i * R;
+      body.fill(0, o + 137, o + 196);
+      const L = body[o + 86];
+      if (L && L <= 50) { const sp = dec ? dec.decode(body.subarray(o + 87, o + 87 + L)) : ''; if (/^[\s　]*■/.test(sp)) body.fill(0, o + 86, o + 137); }
+    }
+    return body;
+  }
+
   // ---------- 構造数量DB（躯体数量の補正） ----------
   // 同じ構造で延床・階数・年代の近い5件の延床あたり原単位（加重平均）
   function kozoRate(db, inp) {
@@ -392,7 +481,7 @@ details.db summary{cursor:pointer;font-weight:700}
   }
   // ひな形の躯体数量を何倍にするか（予測数量 ÷ ひな形の実数量）
   function kozoFactor(db, inp, sp) {
-    const t = db.find(d => d[7] === String(sp.no));
+    const t = sp.kozo && sp.kozo.c > 0 && sp.kozo.r > 0 && sp.kozo.f > 0 ? [null, sp.fl, sp.floor, sp.kozo.c, sp.kozo.r, sp.kozo.f] : db.find(d => d[7] === String(sp.no));
     if (!t) return null;
     const k = kozoRate(db, inp);
     return { c: k.c * inp.floor / t[3], r: k.r * inp.floor / t[4], f: k.f * inp.floor / t[5], rate: k };
@@ -845,7 +934,7 @@ details.db summary{cursor:pointer;font-weight:700}
     return out;
   }
 
-  root.Gaisan = { perUnitBase, kanriAmount, fcOf, fcPrice, pileBlock, duration, buildBook, priceMap, parseBody, rollup, predict, finalize, ensemble, rank, distance, buildKCD, tradeTotals, genka, catOf, ymDiff, ratios, KOZO, kozoRate };
+  root.Gaisan = { perUnitBase, kanriAmount, fcOf, fcPrice, pileBlock, duration, buildBook, priceMap, parseBody, rollup, predict, finalize, ensemble, rank, distance, buildKCD, tradeTotals, genka, catOf, ymDiff, ratios, KOZO, kozoRate, splitFile, headerTitle, sanitizeBody };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -862,6 +951,10 @@ async function gunzip(b64) {
   const ds = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(ds).arrayBuffer());
 }
+let BUILTIN = [], REG = new Map(), KOZO_CUR = null, KOZO_META = null, BASE_NOS = ['48', '49'], puTouched = false;
+// ひな形12案件と構造DBの案件名の対応（構造DB取込時に使う）
+const TPL_KEYS = {'19': '南流山2丁目', '21': '日吉倉', '23': '飯仲', '25': '並木町99-4', '26': '並木町124-1', '28': '土屋計画', '29': '並木町221-328', '30': '東町103-1', '40': 'DOビル飯田町', '42': '本大久保3丁目', '48': '花崎町VI', '49': '東町II'};
+const nk = s => String(s || '').normalize('NFKC').replace(/[\s()（）【】\[\]]/g, '').toUpperCase();
 async function load() {
   const D = JSON.parse($('DATA').textContent);
   HEADER = await gunzip(D.header);
@@ -869,16 +962,44 @@ async function load() {
     const body = await gunzip(t.body);
     const rows = G.parseBody(body);
     const cost = G.genka(rows, rows.map(r => r.amt));
-    T.push({spec: t.spec, body, rows, cost});
+    BUILTIN.push({spec: t.spec, body, rows, cost, builtin: true});
   }
-  BOOK = G.buildBook(T, ['48', '49']);
-  const PU = G.perUnitBase(T, ['48', '49']); $('puDenki').value = PU.denki; $('puEisei').value = PU.eisei;
-  $('tplSel').insertAdjacentHTML('beforeend', T.map(t => `<option value="${esc(t.spec.no)}">${esc(t.spec.no)} ${esc(t.spec.name)}（${esc(t.spec.struct)}${t.spec.fl}階）</option>`).join(''));
-  $('dbBody').innerHTML = T.map(t => { const s = t.spec; return `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}</td><td>${esc(s.ym)}</td><td>${esc(s.struct)}</td><td class="num">${s.fl}</td><td class="num">${s.units}</td><td class="num">${s.upf}</td><td class="num">${s.site.toLocaleString()}</td><td class="num">${s.bldg.toLocaleString()}</td><td class="num">${s.floor.toLocaleString()}</td><td class="num">${s.months}</td><td class="num">${man(t.cost)}</td><td class="num">${Math.round(t.cost / s.floor / 1000)}</td><td>${s.ev ? 'EV' : '-'}/${s.pile ? '杭' : '杭なし'}/${s.store ? '併用' : '-'}</td><td>${esc(s.note || '')}</td></tr>`; }).join('');
   const d = new Date(); $('ym').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  rebuild();
   run();
+  initStore();
 }
-
+// ひな形一覧・単価の基準を作り直す（登録案件が増減したとき）
+function rebuild() {
+  T = [...BUILTIN, ...[...REG.values()].filter(x => x.rows)];
+  const byYm = [...T].sort((x, y) => (y.spec.ym || '').localeCompare(x.spec.ym || '') || (+(y.spec.no) || 0) - (+(x.spec.no) || 0));
+  const auto = byYm.slice(0, 2).map(t => t.spec.no);
+  const opts = T.map(t => `<option value="${esc(t.spec.no)}">${esc(t.spec.no)} ${esc(t.spec.name)}（${esc(t.spec.ym)}）</option>`).join('');
+  for (const [id, dflt] of [['pb1', auto[0]], ['pb2', auto[1]]]) { const v = $(id).value; $(id).innerHTML = opts; $(id).value = T.some(t => t.spec.no === v) ? v : dflt; }
+  $('pbPick').style.display = $('pbase').value === '2' ? '' : 'none';
+  BASE_NOS = $('pbase').value === '2' ? [...new Set([$('pb1').value, $('pb2').value])] : auto;
+  BOOK = G.buildBook(T, BASE_NOS);
+  const bn = auto.map(no => T.find(t => t.spec.no === no).spec);
+  $('pbaseOpt').textContent = `最新2案件（${bn.map(s => s.name.replace(/^\(仮称\)|^（仮称）/, '').slice(0, 12)).join('・')}）`;
+  if (!puTouched) { const PU = G.perUnitBase(T, BASE_NOS); $('puDenki').value = PU.denki; $('puEisei').value = PU.eisei; }
+  const sel = $('tplSel').value;
+  $('tplSel').innerHTML = '<option value="">自動（一番近い案件）</option>' + T.map(t => `<option value="${esc(t.spec.no)}">${esc(t.spec.no)} ${esc(t.spec.name)}（${esc(t.spec.struct)}${t.spec.fl}階）</option>`).join('');
+  if (T.some(t => t.spec.no === sel)) $('tplSel').value = sel;
+  $('dbBody').innerHTML = T.map(t => { const s = t.spec; return `<tr><td>${esc(s.no)}</td><td>${esc(s.name)}${t.builtin ? '' : ' <span class="tag">登録</span>'}</td><td>${esc(s.ym)}</td><td>${esc(s.struct)}</td><td class="num">${s.fl}</td><td class="num">${s.units}</td><td class="num">${s.upf}</td><td class="num">${(+s.site).toLocaleString()}</td><td class="num">${(+s.bldg).toLocaleString()}</td><td class="num">${(+s.floor).toLocaleString()}</td><td class="num">${s.months}</td><td class="num">${man(t.cost)}</td><td class="num">${Math.round(t.cost / s.floor / 1000)}</td><td>${s.ev ? 'EV' : '-'}/${s.pile ? '杭' : '杭なし'}/${s.store ? '併用' : '-'}</td><td>${esc(s.note || '')}</td></tr>`; }).join('');
+  $('topLead').textContent = `過去${T.length}案件の実行予算から近い案件をひな形にし、数量と単価を補正してKCDで書き出します`;
+}
+// 構造DB：取込データがあればそれを使い、登録案件の構造数量も比較対象に加える
+function kozoRows() {
+  const base = KOZO_CUR ? KOZO_CUR.map(r => r.slice(0, 8)) : G.KOZO.map(r => r.slice());
+  const names = KOZO_CUR ? new Set(KOZO_CUR.map(r => nk(r[8]))) : new Set();
+  for (const t of REG.values()) {
+    const s = t.spec, k = s.kozo;
+    if (!k || !(k.c > 0 && k.r > 0 && k.f > 0)) continue;
+    if (k.name && names.has(nk(k.name))) continue;
+    base.push([s.struct === 'ラーメン' ? 'R' : 'W', s.fl, s.floor, k.c, k.r, k.f, +String(s.ym).slice(0, 4), s.no]);
+  }
+  return base;
+}
 function kopt() { return {rate: (parseFloat($('kRate').value) || 0) / 100, base: $('kBase').value, extra: userExtras().reduce((s, e) => s + e.amt, 0)}; }
 function extras() { const k = cur && cur.pred ? cur.pred.kanriExtra : 0; return (k > 0 ? [{name: '●一般管理費', amt: k}] : []).concat(userExtras()); }
 function userExtras() {
@@ -893,9 +1014,9 @@ function inputs() {
 function run() {
   const inp = inputs();
   if (!(inp.floor > 0 && inp.bldg > 0)) { $('bigTotal').textContent = '面積を入力'; return; }
-  const r = G.ensemble(inp, T, {rate: (parseFloat($('rate').value) || 0) / 100, K: 3, templateNo: $('tplSel').value || null, useEnsemble: $('ens').value === '1', book: $('pbase').value === '1' ? BOOK : null, staff: {chief: parseFloat($('chief').value) || 0, member: parseFloat($('member').value) || 0, n: Math.max(0, Math.round(parseFloat($('memN').value) || 0))},
+  const r = G.ensemble(inp, T, {rate: (parseFloat($('rate').value) || 0) / 100, K: 3, templateNo: $('tplSel').value || null, useEnsemble: $('ens').value === '1', book: $('pbase').value !== '0' ? BOOK : null, staff: {chief: parseFloat($('chief').value) || 0, member: parseFloat($('member').value) || 0, n: Math.max(0, Math.round(parseFloat($('memN').value) || 0))},
     prices: {concrete: parseFloat($('pConc').value) || 0, soil: parseFloat($('pSoil').value) || 0, pileSoil: parseFloat($('pPileSoil').value) || 0},
-    pileSet: {kind: $('pileKind').value.trim(), meters: parseFloat($('pileM').value) || 0, price: parseFloat($('pileP').value) || 0}, extra: true, kanri: kopt(), evSet: {n: Math.max(0, Math.round(parseFloat($('evN').value) || 0)), price: parseFloat($('evP').value) || 0}, kozo: $('kozo').value === '1' ? G.KOZO : null, perUnit: {denki: parseFloat($('puDenki').value) || 0, eisei: parseFloat($('puEisei').value) || 0}});
+    pileSet: {kind: $('pileKind').value.trim(), meters: parseFloat($('pileM').value) || 0, price: parseFloat($('pileP').value) || 0}, extra: true, kanri: kopt(), evSet: {n: Math.max(0, Math.round(parseFloat($('evN').value) || 0)), price: parseFloat($('evP').value) || 0}, kozo: $('kozo').value === '1' ? kozoRows() : null, perUnit: {denki: parseFloat($('puDenki').value) || 0, eisei: parseFloat($('puEisei').value) || 0}});
   cur = {extra: extras(), inp, tpl: r.tpl, rows: r.tpl.rows, pred: r.pred, parts: r.parts, factor: r.factor};
   cur.base = {vals: r.pred.vals.map(v => ({...v})), info: r.pred.info.map(x => x && {...x})};
   render();
@@ -925,13 +1046,13 @@ function render() {
   const notes = [...pred.notes];
   if (inp.struct !== tpl.spec.struct) notes.push(`同じ構造（${inp.struct}）のひな形がないため、${tpl.spec.struct}の案件を使っています。`);
   if (inp.store !== tpl.spec.store) notes.push(inp.store ? '1Fの店舗・事務所はひな形に含まれていません。' : 'ひな形には1Fの店舗・事務所分が含まれています。');
-  if (pred.kz) { const k = pred.kz.rate, F = inp.floor; notes.push(`躯体数量は構造DBの近い5件（同じ構造）から予測：コンクリート ${k.c.toFixed(3)}㎥/㎡（約${Math.round(k.c * F).toLocaleString()}㎥）・鉄筋 ${(k.r * 1000).toFixed(1)}kg/㎡（約${Math.round(k.r * F).toLocaleString()}t）・型枠 ${k.f.toFixed(2)}㎡/㎡（約${Math.round(k.f * F).toLocaleString()}㎡）。ひな形の躯体工種をこの比率で増減しています。`); }
+  if (pred.kz) { const k = pred.kz.rate, F = inp.floor; notes.push(`躯体数量は構造DB（${KOZO_CUR ? '取込データ' : '初期データ'}）の近い5件（同じ構造）から予測：コンクリート ${k.c.toFixed(3)}㎥/㎡（約${Math.round(k.c * F).toLocaleString()}㎥）・鉄筋 ${(k.r * 1000).toFixed(1)}kg/㎡（約${Math.round(k.r * F).toLocaleString()}t）・型枠 ${k.f.toFixed(2)}㎡/㎡（約${Math.round(k.f * F).toLocaleString()}㎡）。ひな形の躯体工種をこの比率で増減しています。`); }
   const rt = pred.rt; if (rt.F > 2 || rt.F < 0.5) notes.push(`延床がひな形の${rt.F.toFixed(2)}倍です。規模差が大きいので結果に注意してください。`);
   $('notes').style.display = notes.length ? 'block' : 'none'; $('notes').innerHTML = notes.map(esc).join('<br>');
   $('tplBody').innerHTML = cur.parts.map((p, j) => { const s = T.find(t => t.spec.no === p.no).spec; return `<tr><td>${j === 0 ? '<span class="tag">主</span> ' : ''}${esc(s.no)} ${esc(s.name)}</td><td>${esc(s.struct)}</td><td>${s.fl}</td><td>${s.units}</td><td class="num">${s.floor.toLocaleString()}</td><td class="num">${s.months}か月</td><td>${esc(s.ym)}</td><td class="num">${p.d.toFixed(2)}</td></tr>`; }).join('');
   let hitA = 0, allA = 0; rows.forEach((r, i) => { const f = pred.info[i]; if (f && r.kind === 0 && !r.kids.length) { allA += Math.abs(pred.amt[i]); if ((f.src || '').startsWith('基準')) hitA += Math.abs(pred.amt[i]); } });
-  const pb = $('pbase').value === '1';
-  $('factor').textContent = (pb ? `単価：DO東町Ⅱ・花崎町Ⅵ（2025-11）の単価を明細金額の${Math.round(hitA / Math.max(allA, 1) * 100)}%に適用、残りは工種ごとの値上がり率で補正。` : '単価：ひな形の単価を使用。') + `時点補正 年率で×${(pred.esc / cur.factor).toFixed(3)}（${pred.years.toFixed(1)}年分）${cur.factor !== 1 ? `、複数案件の平均で×${cur.factor.toFixed(3)}` : ''}。明細は「主」のひな形を使います。`;
+  const pb = $('pbase').value !== '0';
+  $('factor').textContent = (pb ? `単価：${BASE_NOS.map(no => { const s = T.find(t => t.spec.no === no).spec; return s.name + '（' + s.ym + '）'; }).join('・')}の単価を明細金額の${Math.round(hitA / Math.max(allA, 1) * 100)}%に適用、残りは工種ごとの値上がり率で補正。` : '単価：ひな形の単価を使用。') + `時点補正 年率で×${(pred.esc / cur.factor).toFixed(3)}（${pred.years.toFixed(1)}年分）${cur.factor !== 1 ? `、複数案件の平均で×${cur.factor.toFixed(3)}` : ''}。明細は「主」のひな形を使います。`;
   // 工種表
   const trades = rows.filter(r => r.lv === 1 && r.kind === 0);
   const max = Math.max(...trades.map(r => Math.abs(pred.amt[r.i])), 1);
@@ -1019,13 +1140,205 @@ $('f').addEventListener('input', e => {
   if (e.target.id === 'months') { moTouched = true; $('monote').textContent = '手入力中'; }
   if (e.target.id === 'fl' && !moTouched) $('months').value = G.duration(parseInt($('fl').value) || 1);
   if (e.target.id === 'evP') evPTouched = true;
+  if (e.target.id === 'puDenki' || e.target.id === 'puEisei') puTouched = true;
   if (e.target.id === 'fl' && !evPTouched) $('evP').value = 7000000 + 500000 * (parseInt($('fl').value) || 1);
   if (e.target.id === 'fl' && !evTouched) $('ev').value = (parseInt($('fl').value) || 0) >= 4 ? '1' : '0';
   if (e.target.id === 'struct' && !evTouched) $('ev').value = (parseInt($('fl').value) || 0) >= 4 ? '1' : '0';
+  if (['pbase', 'pb1', 'pb2'].includes(e.target.id)) rebuild();
   if (e.target.id === 'title') return;
   clearTimeout(window._t); window._t = setTimeout(run, 250);
 });
 $('f').addEventListener('submit', e => e.preventDefault());
+// ===== 案件データの登録・蓄積（Claude上の公開ページでのみ動作） =====
+let DB = null, USER = null, ME = null, OWNER = false, CANW = false, rFile = null, rPdfBytes = null;
+const use = n => { try { return window.claude && window.claude.use ? window.claude.use(n) : Promise.resolve(null); } catch (e) { return Promise.resolve(null); } };
+const regOff = (txt) => { $('regStatus').textContent = txt; $('regStatus').classList.add('warn'); ['rSave', 'rRead', 'rKozoFind', 'kzFile', 'rKcd', 'rPdf'].forEach(id => $(id).disabled = true); };
+async function b64gz(bytes) {
+  const cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+  const u = new Uint8Array(await new Response(cs).arrayBuffer());
+  let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function initStore() {
+  const t = setTimeout(() => { if (!DB) regOff('この画面では登録機能を使えません（Claude上の公開ページを開くと使えます）。予測はこれまでどおり使えます。'); }, 10000);
+  DB = await use('db'); USER = await use('user');
+  clearTimeout(t);
+  if (!DB) { regOff('この画面では登録機能を使えません（Claude上の公開ページを開くと使えます）。予測はこれまでどおり使えます。'); return; }
+  try { ME = USER ? await USER.id() : null; OWNER = USER ? !!(await USER.isOwner()) : false; const c = USER ? await USER.can('data.write') : null; CANW = c !== false; } catch (e) { CANW = true; }
+  $('regStatus').textContent = CANW ? '登録データを読み込んでいます…' : '閲覧のみの権限です（登録・構造DB取込はできません）。';
+  if (!CANW) ['rSave', 'kzFile'].forEach(id => $(id).disabled = true);
+  let first = true;
+  const loading = setTimeout(() => { $('regStatus').textContent = '登録データにまだ接続できません。しばらくして開き直してください。'; }, 10000);
+  DB.collection('projects').onSnapshot(async snap => {
+    if (!snap.metadata.fromCache) clearTimeout(loading);
+    const ids = new Set();
+    for (const d of snap.docs) {
+      const m = d.data(); ids.add(d.id);
+      const old = REG.get(d.id);
+      if (old && old.meta.at === m.at) continue;
+      REG.set(d.id, {meta: m, id: d.id, spec: {...m.spec}, rows: null});
+      loadBody(d.id).catch(e => console.warn(e));
+    }
+    for (const k of [...REG.keys()]) if (!ids.has(k)) REG.delete(k);
+    renderReg(); rebuild(); if (!first) run(); first = false;
+    $('regStatus').textContent = `登録案件 ${snap.size}件（初期データ${BUILTIN.length}件と合わせて${BUILTIN.length + snap.size}件で予測）` + (CANW ? '' : '・閲覧のみ');
+    $('regStatus').classList.remove('warn');
+  }, e => { clearTimeout(loading); regOff('登録データを読み込めませんでした（' + e.code + '）。'); });
+  DB.doc('kozo/current').onSnapshot(d => {
+    if (!d.exists) return;
+    const m = d.data(); KOZO_CUR = m.rows || null; KOZO_META = m;
+    $('kzStatus').textContent = `取込データ ${KOZO_CUR.length}件（${m.src || ''}、${String(m.at || '').slice(0, 10)} 取込）`;
+    run();
+  }, () => {});
+}
+async function loadBody(id) {
+  const x = REG.get(id); if (!x) return;
+  const n = x.meta.chunks || 1; let b = '';
+  for (let k = 0; k < n; k++) { const d = await DB.doc(`bodies/${id}-${k}`).get(); if (!d.exists) throw new Error('body missing'); b += d.data().b; }
+  const body = await gunzip(b);
+  const rows = G.parseBody(body);
+  if (REG.get(id) !== x) return;
+  Object.assign(x, {body, rows, cost: G.genka(rows, rows.map(r => r.amt))});
+  rebuild(); renderReg(); run();
+}
+function renderReg() {
+  const list = [...REG.values()].sort((a, b) => String(b.meta.at).localeCompare(String(a.meta.at)));
+  if (!list.length) { $('regBody').innerHTML = '<tr><td colspan="10" class="lbl">まだ登録はありません。</td></tr>'; return; }
+  $('regBody').innerHTML = list.map(x => { const s = x.spec, k = s.kozo || {}, mine = OWNER || (ME && x.meta.by === ME);
+    return `<tr><td>${esc(s.no)} ${esc(s.name)}</td><td>${esc(s.ym)}</td><td>${esc(s.struct)}</td><td class="num">${s.fl}</td><td class="num">${s.units}</td><td class="num">${(+s.floor).toLocaleString()}</td><td class="num">${x.rows ? man(x.cost) : '読込中'}</td><td>${k.c > 0 ? 'あり' : '-'}</td><td class="lbl" data-by="${esc(x.meta.by || '')}">${esc(String(x.meta.at || '').slice(0, 10))}</td><td>${mine && CANW ? `<button class="btn ghost mini" type="button" data-del="${esc(x.id)}">削除</button>` : ''}</td></tr>`; }).join('');
+  if (USER) { const ids = [...new Set(list.map(x => x.meta.by).filter(Boolean))]; USER.profiles(ids).then(ps => { document.querySelectorAll('#regBody td[data-by]').forEach(td => { const p = ps && ps[td.dataset.by]; if (p && p.name) td.textContent = td.textContent.slice(0, 10) + ' ' + p.name; }); }).catch(() => {}); }
+}
+$('regBody').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-del]'); if (!b) return;
+  const x = REG.get(b.dataset.del); if (!x) return;
+  if (!confirm(`「${x.spec.name}」の登録を削除します。よろしいですか。`)) return;
+  try { await DB.doc(`projects/${x.id}`).delete(); for (let k = 0; k < (x.meta.chunks || 1); k++) await DB.doc(`bodies/${x.id}-${k}`).delete(); $('rMsg').textContent = '削除しました。'; }
+  catch (err) { $('rMsg').textContent = '削除できませんでした（' + (err.code || err) + '）。'; }
+});
+// --- KCDの読み込み ---
+$('rKcd').addEventListener('change', async () => {
+  rFile = null; const f = $('rKcd').files[0]; if (!f) return;
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const sp = G.splitFile(bytes);
+  if (!sp) { $('rKcdMsg').textContent = 'KCD/K9Dとして読めませんでした。建築みつも郎で保存したファイルか確認してください。'; return; }
+  const body = G.sanitizeBody(sp.body), rows = G.parseBody(body);
+  const cost = G.genka(rows, rows.map(r => r.amt));
+  rFile = {body, rows, cost, kind: sp.kind};
+  const title = G.headerTitle(sp.header);
+  if (!$('rName').value && title) $('rName').value = title.replace(/[　\s]*(実行予算|予算書?|見積書?)$/, '');
+  $('rKcdMsg').textContent = `${sp.kind}：${rows.length}行・工種${rows.filter(r => r.lv === 1 && r.kind === 0).length}・原価 ${man(cost)}万円（業者名などは消しました）`;
+});
+// --- 構造DBから探す ---
+$('rKozoFind').addEventListener('click', () => {
+  const q = nk($('rName').value).replace(/^仮称/, '').replace(/(新築工事|計画|新築計画)$/, '');
+  if (!q) { $('rKozoMsg').textContent = '先に案件名を入れてください。'; return; }
+  const src = KOZO_CUR || [];
+  if (!src.length) { $('rKozoMsg').textContent = '構造DBのExcelを取り込むと、案件名で探せます（初期データには案件名がありません）。'; return; }
+  const hit = src.find(r => nk(r[8]).includes(q) || q.includes(nk(r[8]).replace(/^仮称/, '').replace(/(新築工事|計画)$/, '')));
+  if (!hit) { $('rKozoMsg').textContent = '構造DBに同じ名前の案件が見つかりませんでした。数量を直接入れてください。'; return; }
+  $('rC').value = hit[3]; $('rR').value = hit[4]; $('rF').value = hit[5]; $('rKozoMsg').textContent = `構造DB「${hit[8]}」の数量を入れました。`; $('rC').dataset.kname = hit[8];
+});
+// --- 登録 ---
+$('rSave').addEventListener('click', async () => {
+  const msg = $('rMsg'), v = id => $(id).value.trim(), n = id => parseFloat($(id).value);
+  if (!rFile) { msg.textContent = '予算KCDを選んでください。'; return; }
+  const need = [['rName', '案件名'], ['rYm', '予算時期'], ['rBldg', '建築面積'], ['rFloor', '延床面積'], ['rFl', '階数'], ['rUnits', '戸数'], ['rUpf', '1フロア戸数'], ['rMonths', '工期']].filter(([id]) => !v(id) || (id !== 'rName' && id !== 'rYm' && !(n(id) > 0)));
+  if (need.length) { msg.textContent = '未入力：' + need.map(x => x[1]).join('・'); return; }
+  const spec = {name: v('rName'), ym: v('rYm'), site: n('rSite') || n('rBldg'), bldg: n('rBldg'), floor: n('rFloor'), fl: Math.round(n('rFl')), units: Math.round(n('rUnits')), upf: Math.round(n('rUpf')), struct: $('rStruct').value, ev: +$('rEv').value, pile: +$('rPile').value, store: +$('rStore').value, months: n('rMonths'), note: v('rNote')};
+  if (n('rC') > 0 && n('rR') > 0 && n('rF') > 0) spec.kozo = {c: n('rC'), r: n('rR'), f: n('rF'), name: $('rC').dataset.kname || ''};
+  $('rSave').disabled = true; msg.textContent = '登録しています…';
+  try {
+    const ref = DB.collection('projects').doc(), id = ref.id;
+    spec.no = 'R' + id.slice(0, 4).toUpperCase();
+    const b = await b64gz(rFile.body), CH = 200000, chunks = Math.ceil(b.length / CH);
+    for (let k = 0; k < chunks; k++) await DB.doc(`bodies/${id}-${k}`).set({b: b.slice(k * CH, (k + 1) * CH)});
+    await ref.set({spec, chunks, kind: rFile.kind, cost: Math.round(rFile.cost), by: ME || '', at: new Date().toISOString()});
+    msg.textContent = `登録しました（${spec.no}）。次の予測から使われます。`;
+    clearReg();
+  } catch (err) { msg.textContent = err && err.code === 'quota_exceeded' ? '保存容量の上限に達しました。古い登録を削除してください。' : '登録できませんでした（' + (err.code || err.message || err) + '）。'; }
+  $('rSave').disabled = !CANW;
+});
+function clearReg() { $('rf').reset(); rFile = null; rPdfBytes = null; $('rKcdMsg').textContent = '業者名（備考）・宛先・建設地は取り込み時に消します'; $('rReadMsg').textContent = ''; delete $('rC').dataset.kname; document.querySelectorAll('#rf .ai').forEach(x => x.classList.remove('ai')); }
+$('rClear').addEventListener('click', () => { clearReg(); $('rMsg').textContent = ''; });
+$('rf').addEventListener('input', e => e.target.classList.remove('ai'));
+// --- 図面から読み取る ---
+function loadScript(src) { return new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ng(new Error('読込失敗: ' + src)); document.head.appendChild(s); }); }
+$('rPdf').addEventListener('change', async () => { const f = $('rPdf').files[0]; rPdfBytes = f ? new Uint8Array(await f.arrayBuffer()) : null; $('rReadMsg').textContent = f ? '「図面から読み取る」を押してください' : ''; });
+$('rRead').addEventListener('click', async () => {
+  const m = $('rReadMsg');
+  if (!rPdfBytes) { m.textContent = '先に意匠図PDFを選んでください。'; return; }
+  const sample = await use('sample');
+  if (!sample) { m.textContent = 'この画面では図面読み取りを使えません。'; return; }
+  $('rRead').disabled = true;
+  try {
+    m.textContent = '図面を開いています…';
+    if (!window.pdfjsLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await pdfjsLib.getDocument({data: rPdfBytes.slice()}).promise;
+    const N = Math.min(pdf.numPages, 60), texts = [];
+    const KW = /面積表|求積|延床|延べ床|建築面積|敷地面積|施工床|建築概要|計画概要|住戸|戸数|階数|構造|昇降機|エレベーター|杭/g;
+    for (let i = 1; i <= N; i++) { const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); const t = tc.items.map(x => x.str).join(' '); texts.push({i, t, sc: (t.match(KW) || []).length}); m.textContent = `図面を読んでいます… ${i}/${N}`; }
+    const pick = [...new Set([1, ...[...texts].sort((a, b) => b.sc - a.sc).slice(0, 3).filter(x => x.sc > 0).map(x => x.i)])].slice(0, 4).sort((a, b) => a - b);
+    let images = [];
+    const lim = sample.limits ? await sample.limits().catch(() => null) : null;
+    if (lim && lim.images) {
+      for (const i of pick) { const pg = await pdf.getPage(i); const vp0 = pg.getViewport({scale: 1}); const sc = Math.min(2.5, 1800 / Math.max(vp0.width, vp0.height)); const vp = pg.getViewport({scale: sc}); const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; await pg.render({canvasContext: cv.getContext('2d'), viewport: vp}).promise; images.push(await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85))); }
+    }
+    const txt = pick.map(i => `--- ${i}ページ ---\n` + texts[i - 1].t.slice(0, 5000)).join('\n').slice(0, 16000);
+    m.textContent = 'Claudeが読み取っています…';
+    const prompt = `あなたは建設会社の積算担当の補助です。添付の意匠図（共同住宅など）の画像と抽出テキストから、次の値を読み取り、JSONだけを返してください。読み取れない値は null にしてください。推測で埋めないこと。\n` +
+      `キー: name(計画名・文字列), site(敷地面積㎡), bldg(建築面積㎡), floor(延床面積㎡。容積対象ではなく延べ面積の合計), fl(地上階数・整数), units(住戸数の合計・整数), upf(基準階1フロアあたりの住戸数・整数), struct("ラーメン" か "壁式"。鉄筋コンクリート造の架構形式。不明なら null), ev(エレベーターがあれば true), store(1階に店舗・事務所などの非住宅用途があれば true), note(読み取りで気になった点を短く)\n` +
+      `抽出テキスト:\n${txt}`;
+    const res = await sample.json(prompt, images.length ? {images, modelTier: 'default'} : {modelTier: 'default'});
+    const set = (id, val) => { if (val == null || val === '' || (typeof val === 'number' && !isFinite(val))) return; $(id).value = val; $(id).classList.add('ai'); };
+    if (res && typeof res === 'object') {
+      if (!$('rName').value) set('rName', res.name);
+      set('rSite', res.site); set('rBldg', res.bldg); set('rFloor', res.floor); set('rFl', res.fl); set('rUnits', res.units); set('rUpf', res.upf);
+      if (res.struct === 'ラーメン' || res.struct === '壁式') set('rStruct', res.struct);
+      if (typeof res.ev === 'boolean') set('rEv', res.ev ? '1' : '0');
+      if (typeof res.store === 'boolean') set('rStore', res.store ? '1' : '0');
+      if (!$('rMonths').value && res.fl > 0) $('rMonths').value = G.duration(res.fl);
+      m.textContent = `読み取りました（${pick.join('・')}ページを参照${images.length ? '・画像あり' : '・文字のみ'}）。色の付いた欄を図面と照合してください。` + (res.note ? '　メモ：' + res.note : '');
+    } else m.textContent = '読み取れませんでした。手入力してください。';
+  } catch (err) { m.textContent = err && err.code === 'not_granted' ? '図面読み取りが許可されていません。' : err && err.code === 'rate_limited' ? '混み合っています。少し待ってからもう一度押してください。' : '読み取れませんでした（' + (err.code || err.message || err) + '）。'; }
+  $('rRead').disabled = false;
+});
+// --- 構造数量DB（Excel）取込 ---
+$('kzFile').addEventListener('change', async () => {
+  const f = $('kzFile').files[0], msg = $('kzMsg'); if (!f) return;
+  try {
+    msg.textContent = 'Excelを読んでいます…';
+    if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), {type: 'array'});
+    const rows = parseKozo(wb.Sheets[wb.SheetNames[0]]);
+    if (rows.length < 10) { msg.textContent = `使える案件が${rows.length}件しかありません。構造数量DBのExcelか確認してください。`; return; }
+    await DB.doc('kozo/current').set({rows, src: f.name, at: new Date().toISOString(), by: ME || ''});
+    const m = rows.filter(r => r[7]).length;
+    msg.textContent = `取り込みました：${rows.length}件（ひな形との対応 ${m}/12件）。全員の予測に反映されます。`;
+  } catch (err) { msg.textContent = '取り込めませんでした（' + (err.code || err.message || err) + '）。'; }
+  $('kzFile').value = '';
+});
+// 構造数量DBページと同じ並び（案件名の行の下にコンクリ・鉄筋・型枠）
+function parseKozo(ws) {
+  const N = s => s == null ? null : String(s).normalize('NFKC').trim() || null;
+  const num = x => { if (x == null || x === '') return null; if (typeof x === 'number') return isFinite(x) ? x : null; const m = String(x).normalize('NFKC').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+  const g = (r, c) => { const cell = ws[XLSX.utils.encode_cell({r: r - 1, c: c - 1})]; return cell ? cell.v : null; };
+  const yr = d => { const s = N(d); if (!s) return null; let m = s.match(/^([RH])\s*(\d+)/i); if (m) return (m[1].toUpperCase() === 'R' ? 2018 : 1988) + +m[2]; m = s.match(/(\d{4})/); return m ? +m[1] : null; };
+  const range = XLSX.utils.decode_range(ws['!ref']); let hr = 11;
+  for (let r = 1; r <= 40; r++) if (N(g(r, 4)) === '平均') { hr = r; break; }
+  const out = [];
+  for (let c = 5; c <= range.e.c + 1; c++) {
+    const name = N(g(hr, c)); if (!name) continue;
+    const st = N(g(3, c)) || '', fl = num(g(4, c)), nobe = num(g(5, c)), cc = num(g(hr + 1, c)), rr = num(g(hr + 2, c)), ff = num(g(hr + 3, c)), y = yr(g(2, c));
+    const R = /ラーメン/.test(st), W = /壁式/.test(st);
+    if ((R && W) || (!R && !W) || /ルネス|免震/.test(st)) continue;
+    if (!(fl > 0 && nobe > 0 && cc > 0 && rr > 0 && ff > 0 && y)) continue;
+    const key = nk(name); const tpl = Object.keys(TPL_KEYS).find(no => key.includes(nk(TPL_KEYS[no]))) || null;
+    out.push([R ? 'R' : 'W', fl, nobe, cc, rr, ff, y, tpl, name]);
+  }
+  return out;
+}
+
 load().catch(err => { $('bigTotal').textContent = '読込エラー'; $('msg').textContent = String(err); });
 }
 </script>
